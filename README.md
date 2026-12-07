@@ -4,7 +4,7 @@ Sistema web de cadastro e controle de estoque, de José Idelfonso Xavier Firmino
 
 ## Tecnologias
 
-HTML5 · CSS3 · JavaScript (módulos) · Firebase Authentication · Cloud Firestore · GitHub Pages
+HTML5 · CSS3 · JavaScript (módulos) · Firebase Authentication · Cloud Firestore
 
 Arquivos do projeto: `index.html` (página e estilos) e `config.js` (configuração do Firebase usada pela página).
 
@@ -18,7 +18,7 @@ Arquivos do projeto: `index.html` (página e estilos) e `config.js` (configuraç
 
 ## Como abrir
 
-O projeto usa um projeto Firebase próprio: a configuração fica em `config.js` e o login precisa estar habilitado no Firebase Authentication. Com isso em mãos, sirva a pasta com um servidor local (por exemplo, a extensão Live Server do VS Code) ou publique a página com GitHub Pages e acesse pelo navegador. Não há etapa de build.
+O projeto usa um projeto Firebase próprio: a configuração fica em `config.js` e o login precisa estar habilitado no Firebase Authentication. Com isso em mãos, sirva a pasta com um servidor local (por exemplo, a extensão Live Server do VS Code) ou publique a página como site estático e acesse pelo navegador. Não há etapa de build.
 
 > Não compartilhe credenciais reais neste repositório; use apenas a configuração pública do seu projeto Firebase.
 
