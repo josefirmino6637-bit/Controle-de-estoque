@@ -61,7 +61,7 @@
     <script type="module">
         import { initializeApp } from "https://www.gstatic.com/firebasejs/9.22.0/firebase-app.js";
         import { getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/9.22.0/firebase-auth.js";
-        import { getFirestore, collection, addDoc, getDocs, doc, updateDoc, increment } from "https://www.gstatic.com/firebasejs/9.22.0/firebase-firestore.js";
+        import { getFirestore, collection, addDoc, getDocs, doc, runTransaction } from "https://www.gstatic.com/firebasejs/9.22.0/firebase-firestore.js";
         import { firebaseConfig } from "./config.js";
 
         const app = initializeApp(firebaseConfig);
@@ -163,13 +163,29 @@
 
                     const item = document.createElement('div');
                     item.className = 'produto-item';
-                    item.innerHTML = `
-                        <div>
-                            <strong>${p.nome}</strong> (${p.categoria || 'Geral'})<br>
-                            Preço: R$ ${vendaUnit.toFixed(2)} | Estoque: <strong>${qtd}</strong>
-                        </div>
-                        <button style="width: auto; padding: 5px 10px;" onclick="vender('${id}')">Vender 1</button>
-                    `;
+
+                    const detalhes = document.createElement('div');
+                    const nomeProduto = document.createElement('strong');
+                    nomeProduto.textContent = String(p.nome);
+                    detalhes.append(
+                        nomeProduto,
+                        document.createTextNode(` (${String(p.categoria || 'Geral')})`),
+                        document.createElement('br'),
+                        document.createTextNode(`Preço: R$ ${vendaUnit.toFixed(2)} | Estoque: `)
+                    );
+                    const estoqueProduto = document.createElement('strong');
+                    estoqueProduto.textContent = String(qtd);
+                    detalhes.appendChild(estoqueProduto);
+
+                    const botaoVender = document.createElement('button');
+                    botaoVender.type = 'button';
+                    botaoVender.textContent = 'Vender 1';
+                    botaoVender.style.width = 'auto';
+                    botaoVender.style.padding = '5px 10px';
+                    botaoVender.disabled = qtd <= 0;
+                    botaoVender.addEventListener('click', () => vender(id));
+
+                    item.append(detalhes, botaoVender);
                     listaDiv.appendChild(item);
                 });
 
@@ -186,12 +202,22 @@
             }
         }
 
-        // Função global para o botão de venda
-        window.vender = async function(id) {
+        // Vende uma unidade sem deixar o estoque ficar negativo.
+        async function vender(id) {
             try {
                 const prodRef = doc(db, "produtos", id);
-                await updateDoc(prodRef, {
-                    quantidadeEstoque: increment(-1)
+                await runTransaction(db, async (transaction) => {
+                    const produto = await transaction.get(prodRef);
+                    if (!produto.exists()) {
+                        throw new Error("Produto não encontrado.");
+                    }
+                    const quantidadeAtual = Number(produto.data().quantidadeEstoque || 0);
+                    if (quantidadeAtual <= 0) {
+                        throw new Error("Produto sem estoque.");
+                    }
+                    transaction.update(prodRef, {
+                        quantidadeEstoque: quantidadeAtual - 1
+                    });
                 });
                 alert("Venda realizada! Estoque atualizado.");
                 carregarProdutos();
