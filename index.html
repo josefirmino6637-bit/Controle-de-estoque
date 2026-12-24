@@ -55,8 +55,7 @@
         .contador { font-size: 13px; color: #40566b; margin: 2px 0 12px; }
         .produto-item {
             background: #f7faff; border: 1px solid #dbe7f6; border-left: 5px solid #0b57b7;
-            border-radius: 10px; padding: 12px 14px; margin-bottom: 10px;
-            display: flex; justify-content: space-between; align-items: center; gap: 12px;
+            border-radius: 12px; padding: 16px; margin-bottom: 14px;
         }
         .produto-item .nome { font-weight: 700; font-size: 16px; }
         .produto-item .categoria {
@@ -77,8 +76,30 @@
         .card-alerta h3 { color: #c0392b; }
         .card-alerta ul { margin: 0; padding-left: 20px; }
         .card-alerta li { margin: 4px 0; font-size: 15px; }
-        .acoes-produto { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
-        .acoes-produto button { width: auto; padding: 9px 14px; margin: 0; white-space: nowrap; }
+        /* Ações principais grandes; o resto fica atrás de "Mais opções" */
+        .acoes-produto {
+            display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 14px;
+        }
+        .acoes-produto button {
+            width: 100%; min-height: 54px; padding: 12px 10px; margin: 0;
+            font-size: 16px; white-space: nowrap;
+        }
+        .btn-mais-opcoes {
+            grid-column: 1 / -1; background: #e8f1fc; color: #0b3d91;
+            border: 1.5px solid #bcd4f2;
+        }
+        .btn-mais-opcoes:hover:not(:disabled) { background: #d6e7fa; }
+        .mais-opcoes {
+            grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr; gap: 10px;
+        }
+        /* Seções recolhíveis: um botão grande abre/fecha */
+        .btn-recolher {
+            display: flex; justify-content: space-between; align-items: center;
+            min-height: 56px; font-size: 16px; text-align: left; margin: 0;
+        }
+        .btn-recolher .seta { font-size: 14px; opacity: .85; }
+        .conteudo-recolhivel { margin-top: 14px; }
+        #btn-exportar-csv { margin-top: 12px; min-height: 50px; }
         .btn-entrada { background: #1e8449; }
         .btn-entrada:hover:not(:disabled) { background: #196f3d; }
         .btn-saida { background: #b9770e; }
@@ -125,11 +146,9 @@
             body { padding: 16px 10px 32px; }
             .topo h1 { font-size: 21px; }
             .card { padding: 16px; }
-            .resumo-grid { grid-template-columns: 1fr; }
+            .resumo-box { padding: 10px 6px; }
+            .resumo-box .valor { font-size: 17px; }
             .filtros { grid-template-columns: 1fr; }
-            .produto-item { flex-direction: column; align-items: stretch; }
-            .acoes-produto { justify-content: stretch; }
-            .acoes-produto button { flex: 1 1 40%; }
         }
     </style>
 </head>
@@ -179,29 +198,6 @@
             </div>
 
             <div class="card">
-                <h3>📊 Valor por categoria</h3>
-                <div id="grafico-categorias"></div>
-            </div>
-
-            <div class="card">
-                <h3 id="titulo-form-produto">➕ Cadastrar Novo Produto</h3>
-                <label for="prod-nome">Nome do produto</label>
-                <input type="text" id="prod-nome" placeholder="Nome do Produto (ex: Cimento, Tijolo)">
-                <label for="prod-cat">Categoria</label>
-                <input type="text" id="prod-cat" placeholder="Categoria (ex: Alvenaria)">
-                <label for="prod-custo">Preço de custo (R$)</label>
-                <input type="number" id="prod-custo" placeholder="Preço de Custo (R$)" step="0.01" min="0">
-                <label for="prod-venda">Preço de venda (R$)</label>
-                <input type="number" id="prod-venda" placeholder="Preço de Venda (R$)" step="0.01" min="0">
-                <label for="prod-qtd">Quantidade inicial</label>
-                <input type="number" id="prod-qtd" placeholder="Quantidade Inicial no Estoque" min="0">
-                <label for="prod-minimo">Estoque mínimo (alerta quando chegar nesse valor)</label>
-                <input type="number" id="prod-minimo" placeholder="Estoque mínimo (se deixar vazio, vale 5)" min="0">
-                <button id="btn-cadastrar">Salvar Produto</button>
-                <button id="btn-cancelar-edicao" type="button" class="hidden">Cancelar edição</button>
-            </div>
-
-            <div class="card">
                 <h3>📦 Produtos no Estoque</h3>
                 <div class="filtros">
                     <div>
@@ -217,6 +213,38 @@
                 </div>
                 <p class="contador" id="contador-produtos"></p>
                 <div id="lista-produtos">Carregando produtos...</div>
+            </div>
+
+            <div class="card">
+                <button type="button" class="btn-recolher" id="btn-toggle-grafico" aria-expanded="false">
+                    <span>📊 Valor por categoria</span><span class="seta">▼ abrir</span>
+                </button>
+                <div class="conteudo-recolhivel hidden" id="conteudo-grafico">
+                    <div id="grafico-categorias"></div>
+                </div>
+            </div>
+
+            <div class="card" id="card-cadastro">
+                <button type="button" class="btn-recolher" id="btn-toggle-cadastro" aria-expanded="false">
+                    <span>➕ Cadastrar novo produto</span><span class="seta">▼ abrir</span>
+                </button>
+                <div class="conteudo-recolhivel hidden" id="conteudo-cadastro">
+                <h3 id="titulo-form-produto">➕ Cadastrar Novo Produto</h3>
+                <label for="prod-nome">Nome do produto</label>
+                <input type="text" id="prod-nome" placeholder="Nome do Produto (ex: Cimento, Tijolo)">
+                <label for="prod-cat">Categoria</label>
+                <input type="text" id="prod-cat" placeholder="Categoria (ex: Alvenaria)">
+                <label for="prod-custo">Preço de custo (R$)</label>
+                <input type="number" id="prod-custo" placeholder="Preço de Custo (R$)" step="0.01" min="0">
+                <label for="prod-venda">Preço de venda (R$)</label>
+                <input type="number" id="prod-venda" placeholder="Preço de Venda (R$)" step="0.01" min="0">
+                <label for="prod-qtd">Quantidade inicial</label>
+                <input type="number" id="prod-qtd" placeholder="Quantidade Inicial no Estoque" min="0">
+                <label for="prod-minimo">Estoque mínimo (alerta quando chegar nesse valor)</label>
+                <input type="number" id="prod-minimo" placeholder="Estoque mínimo (se deixar vazio, vale 5)" min="0">
+                <button id="btn-cadastrar">Salvar Produto</button>
+                <button id="btn-cancelar-edicao" type="button" class="hidden">Cancelar edição</button>
+                </div>
             </div>
 
             <button id="btn-logout">Sair / Fechar Turno</button>
@@ -378,6 +406,7 @@
         }
         function sairModoEdicao() {
             produtoEmEdicaoId = null;
+            fecharCadastro();
             document.getElementById('titulo-form-produto').textContent = '➕ Cadastrar Novo Produto';
             document.getElementById('btn-cadastrar').textContent = 'Salvar Produto';
             document.getElementById('btn-cancelar-edicao').classList.add('hidden');
@@ -395,7 +424,8 @@
             document.getElementById('titulo-form-produto').textContent = '✏️ Editar Produto';
             document.getElementById('btn-cadastrar').textContent = 'Salvar alterações';
             document.getElementById('btn-cancelar-edicao').classList.remove('hidden');
-            document.getElementById('titulo-form-produto').scrollIntoView({ behavior: 'smooth' });
+            abrirCadastro();
+            document.getElementById('card-cadastro').scrollIntoView({ behavior: 'smooth' });
             document.getElementById('prod-nome').focus();
         }
         document.getElementById('btn-cancelar-edicao').addEventListener('click', sairModoEdicao);
@@ -465,12 +495,37 @@
                     });
                     alert("Produto cadastrado com sucesso!");
                     limparFormularioProduto();
+                    fecharCadastro();
                 }
                 carregarProdutos();
             } catch (e) {
                 alert("Erro ao salvar: " + e.message);
             }
         });
+
+        // Seções recolhíveis (gráfico e cadastro): fechadas por padrão,
+        // um botão grande abre/fecha para não poluir a tela.
+        function alternarRecolhivel(botao, conteudo, abrir) {
+            const vaiAbrir = abrir !== undefined ? abrir : conteudo.classList.contains('hidden');
+            conteudo.classList.toggle('hidden', !vaiAbrir);
+            botao.setAttribute('aria-expanded', String(vaiAbrir));
+            botao.querySelector('.seta').textContent = vaiAbrir ? '▲ fechar' : '▼ abrir';
+            return vaiAbrir;
+        }
+        const btnToggleGrafico = document.getElementById('btn-toggle-grafico');
+        const conteudoGrafico = document.getElementById('conteudo-grafico');
+        btnToggleGrafico.addEventListener('click', () =>
+            alternarRecolhivel(btnToggleGrafico, conteudoGrafico));
+        const btnToggleCadastro = document.getElementById('btn-toggle-cadastro');
+        const conteudoCadastro = document.getElementById('conteudo-cadastro');
+        btnToggleCadastro.addEventListener('click', () =>
+            alternarRecolhivel(btnToggleCadastro, conteudoCadastro));
+        function abrirCadastro() {
+            alternarRecolhivel(btnToggleCadastro, conteudoCadastro, true);
+        }
+        function fecharCadastro() {
+            alternarRecolhivel(btnToggleCadastro, conteudoCadastro, false);
+        }
 
         // Busca e filtro: reagem na hora, só sobre a lista já carregada.
         document.getElementById('busca-produto').addEventListener('input', renderizarProdutos);
@@ -601,7 +656,7 @@
             listaDiv.innerHTML = '';
 
             if (produtosCarregados.length === 0) {
-                listaDiv.innerHTML = '<div class="vazio"><span class="icone">📦</span>Nenhum produto cadastrado ainda.<br>Cadastre o primeiro no formulário acima.</div>';
+                listaDiv.innerHTML = '<div class="vazio"><span class="icone">📦</span>Nenhum produto cadastrado ainda.<br>Cadastre o primeiro no botão "Cadastrar novo produto" abaixo.</div>';
                 return;
             }
             if (filtrados.length === 0) {
@@ -704,7 +759,23 @@
                 botaoExcluir.textContent = '🗑️ Excluir';
                 botaoExcluir.addEventListener('click', () => excluirProduto(p));
 
-                acoes.append(botaoEntrada, botaoSaida, botaoVender, botaoHistorico, botaoEditar, botaoExcluir);
+                // Só Entrada/Saída visíveis; o resto atrás de "Mais opções".
+                const caixaMaisOpcoes = document.createElement('div');
+                caixaMaisOpcoes.className = 'mais-opcoes hidden';
+                caixaMaisOpcoes.append(botaoVender, botaoHistorico, botaoEditar, botaoExcluir);
+                const botaoMaisOpcoes = document.createElement('button');
+                botaoMaisOpcoes.type = 'button';
+                botaoMaisOpcoes.className = 'btn-mais-opcoes';
+                botaoMaisOpcoes.textContent = '⋯ Mais opções';
+                botaoMaisOpcoes.setAttribute('aria-expanded', 'false');
+                botaoMaisOpcoes.addEventListener('click', () => {
+                    const abrir = caixaMaisOpcoes.classList.contains('hidden');
+                    caixaMaisOpcoes.classList.toggle('hidden', !abrir);
+                    if (!abrir) caixaHistorico.classList.add('hidden');
+                    botaoMaisOpcoes.setAttribute('aria-expanded', String(abrir));
+                    botaoMaisOpcoes.textContent = abrir ? '▲ Fechar opções' : '⋯ Mais opções';
+                });
+                acoes.append(botaoEntrada, botaoSaida, botaoMaisOpcoes, caixaMaisOpcoes);
                 item.append(detalhes, acoes, caixaHistorico);
                 listaDiv.appendChild(item);
             });
