@@ -26,6 +26,7 @@
             <input type="email" id="login-email" placeholder="E-mail do operador">
             <input type="password" id="login-senha" placeholder="Senha">
             <button id="btn-login">Entrar no Sistema</button>
+            <button id="btn-esqueci-senha" type="button" style="background: none; color: #007bff; text-decoration: underline;">Esqueci minha senha</button>
         </div>
 
         <!-- TELA PRINCIPAL DO SISTEMA -->
@@ -60,7 +61,7 @@
     <!-- SCRIPT DO FIREBASE E LÓGICA -->
     <script type="module">
         import { initializeApp } from "https://www.gstatic.com/firebasejs/9.22.0/firebase-app.js";
-        import { getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/9.22.0/firebase-auth.js";
+        import { getAuth, signInWithEmailAndPassword, sendPasswordResetEmail, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/9.22.0/firebase-auth.js";
         import { getFirestore, collection, addDoc, getDocs, doc, runTransaction } from "https://www.gstatic.com/firebasejs/9.22.0/firebase-firestore.js";
         import { firebaseConfig } from "./config.js";
 
@@ -91,6 +92,21 @@
                 await signInWithEmailAndPassword(auth, email, senha);
             } catch (error) {
                 alert("Erro ao entrar: " + error.message);
+            }
+        });
+
+        // Ação de recuperação de senha
+        document.getElementById('btn-esqueci-senha').addEventListener('click', async () => {
+            const email = document.getElementById('login-email').value.trim();
+            if (!email) {
+                alert("Digite seu e-mail de operador no campo acima e clique de novo em 'Esqueci minha senha'.");
+                return;
+            }
+            try {
+                await sendPasswordResetEmail(auth, email);
+                alert("Se esse e-mail estiver cadastrado, você vai receber um link para criar uma senha nova. Confira a caixa de entrada e o spam.");
+            } catch (error) {
+                alert("Não foi possível enviar o e-mail de recuperação. Confira o endereço digitado e tente de novo.");
             }
         });
 
