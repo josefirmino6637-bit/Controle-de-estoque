@@ -67,6 +67,31 @@
         .produto-item .detalhes { font-size: 14px; color: #40566b; margin-top: 3px; }
         .produto-item .estoque-zero { color: #c0392b; font-weight: 700; }
         .btn-vender { width: auto; padding: 9px 16px; margin: 0; white-space: nowrap; }
+        .produto-item.estoque-baixo { border-left-color: #c0392b; background: #fdf3f2; }
+        .selo-baixo {
+            display: inline-block; background: #c0392b; color: #fff;
+            font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px;
+            margin-left: 6px; vertical-align: middle;
+        }
+        .card-alerta { border: 1.5px solid #e6b0aa; background: #fdf3f2; }
+        .card-alerta h3 { color: #c0392b; }
+        .card-alerta ul { margin: 0; padding-left: 20px; }
+        .card-alerta li { margin: 4px 0; font-size: 15px; }
+        .acoes-produto { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
+        .acoes-produto button { width: auto; padding: 9px 14px; margin: 0; white-space: nowrap; }
+        .btn-entrada { background: #1e8449; }
+        .btn-entrada:hover:not(:disabled) { background: #196f3d; }
+        .btn-saida { background: #b9770e; }
+        .btn-saida:hover:not(:disabled) { background: #9a630c; }
+        .btn-historico { background: #5d6d7e; }
+        .btn-historico:hover:not(:disabled) { background: #4d5b6a; }
+        .historico-produto {
+            width: 100%; margin-top: 10px; padding: 10px 12px;
+            background: #fff; border: 1px solid #dbe7f6; border-radius: 9px;
+            font-size: 13px; color: #40566b;
+        }
+        .historico-produto ul { margin: 6px 0 0; padding-left: 18px; }
+        .historico-produto li { margin: 3px 0; }
         .vazio {
             text-align: center; color: #40566b; padding: 26px 10px;
             border: 1.5px dashed #bcd4f2; border-radius: 11px; background: #f7faff;
@@ -79,7 +104,8 @@
             .resumo-grid { grid-template-columns: 1fr; }
             .filtros { grid-template-columns: 1fr; }
             .produto-item { flex-direction: column; align-items: stretch; }
-            .btn-vender { width: 100%; }
+            .acoes-produto { justify-content: stretch; }
+            .acoes-produto button { flex: 1 1 40%; }
         }
     </style>
 </head>
@@ -118,6 +144,11 @@
                 </div>
             </div>
 
+            <div class="card card-alerta hidden" id="card-comprar-de-novo">
+                <h3>⚠️ Comprar de novo — estoque baixo</h3>
+                <ul id="lista-comprar-de-novo"></ul>
+            </div>
+
             <div class="card">
                 <h3>➕ Cadastrar Novo Produto</h3>
                 <label for="prod-nome">Nome do produto</label>
@@ -130,6 +161,8 @@
                 <input type="number" id="prod-venda" placeholder="Preço de Venda (R$)" step="0.01" min="0">
                 <label for="prod-qtd">Quantidade inicial</label>
                 <input type="number" id="prod-qtd" placeholder="Quantidade Inicial no Estoque" min="0">
+                <label for="prod-minimo">Estoque mínimo (alerta quando chegar nesse valor)</label>
+                <input type="number" id="prod-minimo" placeholder="Estoque mínimo (se deixar vazio, vale 5)" min="0">
                 <button id="btn-cadastrar">Salvar Produto</button>
             </div>
 
@@ -172,6 +205,18 @@
         // Produtos já carregados do Firestore; busca e filtro trabalham sobre esta lista,
         // sem novas consultas a cada tecla digitada.
         let produtosCarregados = [];
+
+        // Produtos antigos não têm estoque mínimo gravado; para eles vale este padrão.
+        const ESTOQUE_MINIMO_PADRAO = 5;
+        function estoqueMinimoDe(p) {
+            const minimo = Number(p.estoqueMinimo);
+            return Number.isFinite(minimo) && p.estoqueMinimo !== undefined && p.estoqueMinimo !== null
+                ? minimo
+                : ESTOQUE_MINIMO_PADRAO;
+        }
+        function estaBaixo(p) {
+            return Number(p.quantidadeEstoque || 0) <= estoqueMinimoDe(p);
+        }
 
         // Controle de Sessão
         onAuthStateChanged(auth, (user) => {
@@ -223,6 +268,8 @@
             const custo = document.getElementById('prod-custo').value;
             const venda = document.getElementById('prod-venda').value;
             const qtd = document.getElementById('prod-qtd').value;
+            const minimoDigitado = document.getElementById('prod-minimo').value;
+            const estoqueMinimo = minimoDigitado === '' ? ESTOQUE_MINIMO_PADRAO : Number(minimoDigitado);
 
             if (!nome || !venda || !qtd) {
                 alert("Preencha ao menos o nome, preço de venda e quantidade!");
@@ -235,6 +282,13 @@
                     precoCusto: Number(custo || 0),
                     precoVenda: Number(venda),
                     quantidadeEstoque: Number(qtd),
+                    estoqueMinimo,
+                    historico: [{
+                        tipo: 'entrada',
+                        quantidade: Number(qtd),
+                        data: new Date().toISOString(),
+                        observacao: 'Cadastro inicial'
+                    }],
                     atualizadoEm: new Date()
                 });
                 alert("Produto cadastrado com sucesso!");
@@ -243,6 +297,7 @@
                 document.getElementById('prod-custo').value = '';
                 document.getElementById('prod-venda').value = '';
                 document.getElementById('prod-qtd').value = '';
+                document.getElementById('prod-minimo').value = '';
                 carregarProdutos();
             } catch (e) {
                 alert("Erro ao cadastrar: " + e.message);
@@ -285,8 +340,27 @@
             select.value = categorias.includes(selecionada) ? selecionada : '';
         }
 
+        // Seção "Comprar de novo": produtos no estoque mínimo ou abaixo dele.
+        function renderizarAlertaEstoqueBaixo() {
+            const card = document.getElementById('card-comprar-de-novo');
+            const lista = document.getElementById('lista-comprar-de-novo');
+            const baixos = produtosCarregados.filter(estaBaixo);
+            lista.innerHTML = '';
+            if (baixos.length === 0) {
+                card.classList.add('hidden');
+                return;
+            }
+            baixos.forEach((p) => {
+                const li = document.createElement('li');
+                li.textContent = `${p.nome} — restam ${Number(p.quantidadeEstoque || 0)} (mínimo: ${estoqueMinimoDe(p)})`;
+                lista.appendChild(li);
+            });
+            card.classList.remove('hidden');
+        }
+
         // Desenha a lista aplicando busca + filtro de categoria.
         function renderizarProdutos() {
+            renderizarAlertaEstoqueBaixo();
             const listaDiv = document.getElementById('lista-produtos');
             const contador = document.getElementById('contador-produtos');
             const termo = normalizar(document.getElementById('busca-produto').value);
@@ -318,7 +392,7 @@
                 const qtd = Number(p.quantidadeEstoque || 0);
 
                 const item = document.createElement('div');
-                item.className = 'produto-item';
+                item.className = 'produto-item' + (estaBaixo(p) ? ' estoque-baixo' : '');
 
                 const detalhes = document.createElement('div');
                 const nomeProduto = document.createElement('span');
@@ -327,6 +401,13 @@
                 const seloCategoria = document.createElement('span');
                 seloCategoria.className = 'categoria';
                 seloCategoria.textContent = String(p.categoria || 'Geral');
+                detalhes.append(nomeProduto, seloCategoria);
+                if (estaBaixo(p)) {
+                    const seloBaixo = document.createElement('span');
+                    seloBaixo.className = 'selo-baixo';
+                    seloBaixo.textContent = '⚠️ Estoque baixo';
+                    detalhes.appendChild(seloBaixo);
+                }
                 const linhaDetalhes = document.createElement('div');
                 linhaDetalhes.className = 'detalhes';
                 linhaDetalhes.append(
@@ -336,7 +417,26 @@
                 estoqueProduto.textContent = String(qtd);
                 if (qtd <= 0) estoqueProduto.className = 'estoque-zero';
                 linhaDetalhes.appendChild(estoqueProduto);
-                detalhes.append(nomeProduto, seloCategoria, linhaDetalhes);
+                linhaDetalhes.appendChild(
+                    document.createTextNode(` | Mínimo: ${estoqueMinimoDe(p)}`)
+                );
+                detalhes.appendChild(linhaDetalhes);
+
+                const acoes = document.createElement('div');
+                acoes.className = 'acoes-produto';
+
+                const botaoEntrada = document.createElement('button');
+                botaoEntrada.type = 'button';
+                botaoEntrada.className = 'btn-entrada';
+                botaoEntrada.textContent = '⬆ Entrada';
+                botaoEntrada.addEventListener('click', () => movimentar(p, 'entrada'));
+
+                const botaoSaida = document.createElement('button');
+                botaoSaida.type = 'button';
+                botaoSaida.className = 'btn-saida';
+                botaoSaida.textContent = '⬇ Saída';
+                botaoSaida.disabled = qtd <= 0;
+                botaoSaida.addEventListener('click', () => movimentar(p, 'saida'));
 
                 const botaoVender = document.createElement('button');
                 botaoVender.type = 'button';
@@ -345,7 +445,20 @@
                 botaoVender.disabled = qtd <= 0;
                 botaoVender.addEventListener('click', () => vender(p.id));
 
-                item.append(detalhes, botaoVender);
+                const caixaHistorico = document.createElement('div');
+                caixaHistorico.className = 'historico-produto hidden';
+                const botaoHistorico = document.createElement('button');
+                botaoHistorico.type = 'button';
+                botaoHistorico.className = 'btn-historico';
+                botaoHistorico.textContent = 'Histórico';
+                botaoHistorico.addEventListener('click', () => {
+                    const abrir = caixaHistorico.classList.contains('hidden');
+                    if (abrir) preencherHistorico(caixaHistorico, p);
+                    caixaHistorico.classList.toggle('hidden', !abrir);
+                });
+
+                acoes.append(botaoEntrada, botaoSaida, botaoVender, botaoHistorico);
+                item.append(detalhes, acoes, caixaHistorico);
                 listaDiv.appendChild(item);
             });
         }
@@ -394,23 +507,90 @@
             }
         }
 
+        // Mostra as últimas movimentações guardadas no próprio documento do produto.
+        function preencherHistorico(caixa, p) {
+            caixa.innerHTML = '';
+            const titulo = document.createElement('strong');
+            titulo.textContent = 'Últimas movimentações';
+            caixa.appendChild(titulo);
+            const historico = Array.isArray(p.historico) ? p.historico : [];
+            if (historico.length === 0) {
+                const vazio = document.createElement('div');
+                vazio.textContent = 'Nenhuma movimentação registrada ainda.';
+                caixa.appendChild(vazio);
+                return;
+            }
+            const lista = document.createElement('ul');
+            [...historico].reverse().slice(0, 10).forEach((mov) => {
+                const li = document.createElement('li');
+                const rotulo = mov.tipo === 'entrada' ? '⬆ Entrada'
+                    : mov.tipo === 'venda' ? '🛒 Venda' : '⬇ Saída';
+                const quando = mov.data
+                    ? new Date(mov.data).toLocaleString('pt-BR')
+                    : 'data não registrada';
+                li.textContent = `${rotulo} de ${Number(mov.quantidade || 0)} — ${quando}`
+                    + (mov.observacao ? ` (${mov.observacao})` : '');
+                lista.appendChild(li);
+            });
+            caixa.appendChild(lista);
+        }
+
+        // Registra entrada/saída/venda na transação: muda a quantidade e grava
+        // a movimentação no histórico do próprio produto (últimas 20).
+        async function registrarMovimentacao(id, tipo, quantidade) {
+            const prodRef = doc(db, "produtos", id);
+            await runTransaction(db, async (transaction) => {
+                const produto = await transaction.get(prodRef);
+                if (!produto.exists()) {
+                    throw new Error("Produto não encontrado.");
+                }
+                const dados = produto.data();
+                const quantidadeAtual = Number(dados.quantidadeEstoque || 0);
+                const novaQuantidade = tipo === 'entrada'
+                    ? quantidadeAtual + quantidade
+                    : quantidadeAtual - quantidade;
+                if (novaQuantidade < 0) {
+                    throw new Error(`Estoque insuficiente: só há ${quantidadeAtual} unidade(s).`);
+                }
+                const historicoAtual = Array.isArray(dados.historico) ? dados.historico : [];
+                const historico = [...historicoAtual, {
+                    tipo,
+                    quantidade,
+                    data: new Date().toISOString()
+                }].slice(-20);
+                transaction.update(prodRef, {
+                    quantidadeEstoque: novaQuantidade,
+                    historico,
+                    atualizadoEm: new Date()
+                });
+            });
+        }
+
+        // Botões Entrada/Saída: pergunta a quantidade e valida antes de gravar.
+        async function movimentar(p, tipo) {
+            const rotulo = tipo === 'entrada' ? 'entrada' : 'saída';
+            const resposta = prompt(`Quantidade de ${rotulo} de "${p.nome}":`);
+            if (resposta === null) return; // cancelou
+            const quantidade = Number(String(resposta).replace(',', '.'));
+            if (!Number.isFinite(quantidade) || quantidade <= 0) {
+                alert("Digite uma quantidade maior que zero.");
+                return;
+            }
+            try {
+                await registrarMovimentacao(p.id, tipo, quantidade);
+                alert(tipo === 'entrada'
+                    ? "Entrada registrada! Estoque atualizado."
+                    : "Saída registrada! Estoque atualizado.");
+                carregarProdutos();
+            } catch (e) {
+                alert("Erro ao registrar " + rotulo + ": " + e.message);
+            }
+        }
+
         // Vende uma unidade sem deixar o estoque ficar negativo.
         async function vender(id) {
             try {
-                const prodRef = doc(db, "produtos", id);
-                await runTransaction(db, async (transaction) => {
-                    const produto = await transaction.get(prodRef);
-                    if (!produto.exists()) {
-                        throw new Error("Produto não encontrado.");
-                    }
-                    const quantidadeAtual = Number(produto.data().quantidadeEstoque || 0);
-                    if (quantidadeAtual <= 0) {
-                        throw new Error("Produto sem estoque.");
-                    }
-                    transaction.update(prodRef, {
-                        quantidadeEstoque: quantidadeAtual - 1
-                    });
-                });
+                await registrarMovimentacao(id, 'venda', 1);
                 alert("Venda realizada! Estoque atualizado.");
                 carregarProdutos();
             } catch (e) {
