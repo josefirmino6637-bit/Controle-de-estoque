@@ -3,58 +3,155 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Firmino Materiais de Construção</title>
+    <title>Firmino Materiais de Construção — Controle de Estoque</title>
     <style>
-        body { font-family: Arial, sans-serif; background: #f4f4f9; margin: 0; padding: 20px; color: #333; }
-        .container { max-width: 600px; margin: 0 auto; background: #fff; padding: 20px; border-radius: 8px; box-shadow: 0 2px 5px rgba(0,0,0,0.1); }
-        .hidden { display: none; }
-        input, button { width: 100%; padding: 10px; margin: 10px 0; border: 1px solid #ccc; border-radius: 4px; box-sizing: border-box; }
-        button { background: #007bff; color: white; border: none; font-weight: bold; cursor: pointer; }
-        button:hover { background: #0056b3; }
-        .produto-item { background: #f9f9f9; padding: 10px; margin-bottom: 10px; border-left: 4px solid #007bff; display: flex; justify-content: space-between; align-items: center; }
-        .resumo-box { background: #e8f4fd; border: 1px solid #b6d4fe; padding: 15px; border-radius: 6px; margin-bottom: 20px; }
-        .resumo-box h4 { margin: 0 0 10px 0; color: #084298; }
-        .resumo-box p { margin: 5px 0; font-size: 15px; }
+        * { box-sizing: border-box; }
+        body {
+            font-family: "Segoe UI", system-ui, -apple-system, Arial, sans-serif;
+            background: linear-gradient(180deg, #0b3d91 0, #0b3d91 180px, #eef3fa 180px, #eef3fa 100%);
+            margin: 0; padding: 24px 14px 40px; color: #1c2b3a;
+            min-height: 100vh;
+        }
+        .container { max-width: 760px; margin: 0 auto; }
+        .hidden { display: none !important; }
+        .topo { color: #fff; text-align: center; margin-bottom: 18px; }
+        .topo h1 { margin: 0 0 4px; font-size: 26px; letter-spacing: .2px; }
+        .topo p { margin: 0; opacity: .85; font-size: 14px; }
+        .card {
+            background: #fff; border-radius: 14px; padding: 20px;
+            box-shadow: 0 6px 24px rgba(11, 61, 145, .14);
+            margin-bottom: 16px;
+        }
+        .card h2, .card h3 { margin: 0 0 14px; color: #0b3d91; }
+        .card h3 { font-size: 17px; }
+        label { display: block; font-size: 13px; font-weight: 600; color: #40566b; margin: 10px 0 4px; }
+        input, select, button {
+            width: 100%; padding: 12px; margin: 4px 0 8px;
+            border: 1px solid #c4d3e6; border-radius: 9px;
+            font-size: 15px; font-family: inherit; background: #fff;
+        }
+        input:focus, select:focus { outline: 2px solid #1a66cc; border-color: #1a66cc; }
+        button {
+            background: #0b57b7; color: #fff; border: none; font-weight: 700;
+            cursor: pointer; transition: background .15s;
+        }
+        button:hover:not(:disabled) { background: #084a9c; }
+        button:disabled { background: #9db8d6; cursor: not-allowed; }
+        #btn-esqueci-senha {
+            background: none; color: #0b57b7; text-decoration: underline;
+            font-weight: 600; padding: 6px;
+        }
+        #btn-esqueci-senha:hover { background: none; color: #084a9c; }
+        #btn-logout { background: #c0392b; }
+        #btn-logout:hover { background: #a93226; }
+        .resumo-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+        .resumo-box {
+            background: #e8f1fc; border: 1px solid #bcd4f2; border-radius: 11px;
+            padding: 14px; text-align: center;
+        }
+        .resumo-box .rotulo { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .6px; color: #40566b; }
+        .resumo-box .valor { font-size: 22px; font-weight: 800; color: #0b3d91; margin-top: 4px; }
+        .filtros { display: grid; grid-template-columns: 2fr 1fr; gap: 10px; }
+        .contador { font-size: 13px; color: #40566b; margin: 2px 0 12px; }
+        .produto-item {
+            background: #f7faff; border: 1px solid #dbe7f6; border-left: 5px solid #0b57b7;
+            border-radius: 10px; padding: 12px 14px; margin-bottom: 10px;
+            display: flex; justify-content: space-between; align-items: center; gap: 12px;
+        }
+        .produto-item .nome { font-weight: 700; font-size: 16px; }
+        .produto-item .categoria {
+            display: inline-block; background: #dbeafe; color: #0b3d91;
+            font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px;
+            margin-left: 6px; vertical-align: middle;
+        }
+        .produto-item .detalhes { font-size: 14px; color: #40566b; margin-top: 3px; }
+        .produto-item .estoque-zero { color: #c0392b; font-weight: 700; }
+        .btn-vender { width: auto; padding: 9px 16px; margin: 0; white-space: nowrap; }
+        .vazio {
+            text-align: center; color: #40566b; padding: 26px 10px;
+            border: 1.5px dashed #bcd4f2; border-radius: 11px; background: #f7faff;
+        }
+        .vazio .icone { font-size: 30px; display: block; margin-bottom: 6px; }
+        @media (max-width: 560px) {
+            body { padding: 16px 10px 32px; }
+            .topo h1 { font-size: 21px; }
+            .card { padding: 16px; }
+            .resumo-grid { grid-template-columns: 1fr; }
+            .filtros { grid-template-columns: 1fr; }
+            .produto-item { flex-direction: column; align-items: stretch; }
+            .btn-vender { width: 100%; }
+        }
     </style>
 </head>
 <body>
 
     <div class="container">
+        <header class="topo">
+            <h1>🧱 Firmino Materiais de Construção</h1>
+            <p>Controle de Estoque</p>
+        </header>
+
         <!-- TELA DE LOGIN -->
-        <div id="login-section">
-            <h2>🔐 Login do Operador - Firmino</h2>
-            <input type="email" id="login-email" placeholder="E-mail do operador">
-            <input type="password" id="login-senha" placeholder="Senha">
+        <div id="login-section" class="card">
+            <h2>🔐 Login do Operador</h2>
+            <label for="login-email">E-mail do operador</label>
+            <input type="email" id="login-email" placeholder="E-mail do operador" autocomplete="username">
+            <label for="login-senha">Senha</label>
+            <input type="password" id="login-senha" placeholder="Senha" autocomplete="current-password">
             <button id="btn-login">Entrar no Sistema</button>
-            <button id="btn-esqueci-senha" type="button" style="background: none; color: #007bff; text-decoration: underline;">Esqueci minha senha</button>
+            <button id="btn-esqueci-senha" type="button">Esqueci minha senha</button>
         </div>
 
         <!-- TELA PRINCIPAL DO SISTEMA -->
         <div id="app-section" class="hidden">
-            <h2>🧱 Firmino Materiais de Construção</h2>
-            <button id="btn-logout" style="background: #dc3545; margin-bottom: 20px;">Sair / Fechar Turno</button>
-            
-            <!-- PAINEL DE VALOR DO ESTOQUE -->
-            <div class="resumo-box">
-                <h4>📊 Resumo Financeiro do Estoque</h4>
-                <p><strong>Valor Total de Custo:</strong> <span id="total-custo">R$ 0,00</span></p>
-                <p><strong>Valor Total de Venda:</strong> <span id="total-venda">R$ 0,00</span></p>
+            <div class="card">
+                <h3>📊 Resumo Financeiro do Estoque</h3>
+                <div class="resumo-grid">
+                    <div class="resumo-box">
+                        <div class="rotulo">Valor Total de Custo</div>
+                        <div class="valor" id="total-custo">R$ 0,00</div>
+                    </div>
+                    <div class="resumo-box">
+                        <div class="rotulo">Valor Total de Venda</div>
+                        <div class="valor" id="total-venda">R$ 0,00</div>
+                    </div>
+                </div>
             </div>
 
-            <hr>
-            
-            <h3>Cadastrar Novo Produto</h3>
-            <input type="text" id="prod-nome" placeholder="Nome do Produto (ex: Cimento, Tijolo)">
-            <input type="text" id="prod-cat" placeholder="Categoria (ex: Alvenaria)">
-            <input type="number" id="prod-custo" placeholder="Preço de Custo (R$)">
-            <input type="number" id="prod-venda" placeholder="Preço de Venda (R$)">
-            <input type="number" id="prod-qtd" placeholder="Quantidade Inicial no Estoque">
-            <button id="btn-cadastrar">Salvar Produto</button>
+            <div class="card">
+                <h3>➕ Cadastrar Novo Produto</h3>
+                <label for="prod-nome">Nome do produto</label>
+                <input type="text" id="prod-nome" placeholder="Nome do Produto (ex: Cimento, Tijolo)">
+                <label for="prod-cat">Categoria</label>
+                <input type="text" id="prod-cat" placeholder="Categoria (ex: Alvenaria)">
+                <label for="prod-custo">Preço de custo (R$)</label>
+                <input type="number" id="prod-custo" placeholder="Preço de Custo (R$)" step="0.01" min="0">
+                <label for="prod-venda">Preço de venda (R$)</label>
+                <input type="number" id="prod-venda" placeholder="Preço de Venda (R$)" step="0.01" min="0">
+                <label for="prod-qtd">Quantidade inicial</label>
+                <input type="number" id="prod-qtd" placeholder="Quantidade Inicial no Estoque" min="0">
+                <button id="btn-cadastrar">Salvar Produto</button>
+            </div>
 
-            <hr>
+            <div class="card">
+                <h3>📦 Produtos no Estoque</h3>
+                <div class="filtros">
+                    <div>
+                        <label for="busca-produto">Buscar produto</label>
+                        <input type="search" id="busca-produto" placeholder="🔎 Digite o nome do produto...">
+                    </div>
+                    <div>
+                        <label for="filtro-categoria">Categoria</label>
+                        <select id="filtro-categoria">
+                            <option value="">Todas</option>
+                        </select>
+                    </div>
+                </div>
+                <p class="contador" id="contador-produtos"></p>
+                <div id="lista-produtos">Carregando produtos...</div>
+            </div>
 
-            <h3>Produtos no Estoque</h3>
-            <div id="lista-produtos">Carregando produtos...</div>
+            <button id="btn-logout">Sair / Fechar Turno</button>
         </div>
     </div>
 
@@ -71,7 +168,11 @@
 
         const loginSection = document.getElementById('login-section');
         const appSection = document.getElementById('app-section');
-        
+
+        // Produtos já carregados do Firestore; busca e filtro trabalham sobre esta lista,
+        // sem novas consultas a cada tecla digitada.
+        let produtosCarregados = [];
+
         // Controle de Sessão
         onAuthStateChanged(auth, (user) => {
             if (user) {
@@ -148,28 +249,126 @@
             }
         });
 
+        // Busca e filtro: reagem na hora, só sobre a lista já carregada.
+        document.getElementById('busca-produto').addEventListener('input', renderizarProdutos);
+        document.getElementById('filtro-categoria').addEventListener('change', renderizarProdutos);
+
+        // Remove acentos e baixa a caixa para a busca achar "cimento" e "Cimento".
+        function normalizar(texto) {
+            return String(texto || '')
+                .normalize('NFD')
+                .replace(/[\u0300-\u036f]/g, '')
+                .toLowerCase()
+                .trim();
+        }
+
+        // Monta o select de categorias a partir das categorias existentes.
+        function atualizarCategorias() {
+            const select = document.getElementById('filtro-categoria');
+            const selecionada = select.value;
+            const categorias = [...new Set(
+                produtosCarregados.map(p => String(p.categoria || 'Geral'))
+            )].sort((a, b) => a.localeCompare(b, 'pt-BR'));
+
+            select.innerHTML = '';
+            const todas = document.createElement('option');
+            todas.value = '';
+            todas.textContent = 'Todas';
+            select.appendChild(todas);
+            categorias.forEach((categoria) => {
+                const opcao = document.createElement('option');
+                opcao.value = categoria;
+                opcao.textContent = categoria;
+                select.appendChild(opcao);
+            });
+            // Mantém a categoria escolhida se ela ainda existir.
+            select.value = categorias.includes(selecionada) ? selecionada : '';
+        }
+
+        // Desenha a lista aplicando busca + filtro de categoria.
+        function renderizarProdutos() {
+            const listaDiv = document.getElementById('lista-produtos');
+            const contador = document.getElementById('contador-produtos');
+            const termo = normalizar(document.getElementById('busca-produto').value);
+            const categoriaFiltro = document.getElementById('filtro-categoria').value;
+
+            const filtrados = produtosCarregados.filter((p) => {
+                const nomeOk = !termo || normalizar(p.nome).includes(termo);
+                const categoriaOk = !categoriaFiltro || String(p.categoria || 'Geral') === categoriaFiltro;
+                return nomeOk && categoriaOk;
+            });
+
+            contador.textContent = produtosCarregados.length === 0
+                ? ''
+                : `Mostrando ${filtrados.length} de ${produtosCarregados.length} produto(s)`;
+
+            listaDiv.innerHTML = '';
+
+            if (produtosCarregados.length === 0) {
+                listaDiv.innerHTML = '<div class="vazio"><span class="icone">📦</span>Nenhum produto cadastrado ainda.<br>Cadastre o primeiro no formulário acima.</div>';
+                return;
+            }
+            if (filtrados.length === 0) {
+                listaDiv.innerHTML = '<div class="vazio"><span class="icone">🔎</span>Nenhum produto encontrado com essa busca.<br>Confira o nome digitado ou escolha outra categoria.</div>';
+                return;
+            }
+
+            filtrados.forEach((p) => {
+                const vendaUnit = Number(p.precoVenda || 0);
+                const qtd = Number(p.quantidadeEstoque || 0);
+
+                const item = document.createElement('div');
+                item.className = 'produto-item';
+
+                const detalhes = document.createElement('div');
+                const nomeProduto = document.createElement('span');
+                nomeProduto.className = 'nome';
+                nomeProduto.textContent = String(p.nome);
+                const seloCategoria = document.createElement('span');
+                seloCategoria.className = 'categoria';
+                seloCategoria.textContent = String(p.categoria || 'Geral');
+                const linhaDetalhes = document.createElement('div');
+                linhaDetalhes.className = 'detalhes';
+                linhaDetalhes.append(
+                    document.createTextNode(`Preço: R$ ${vendaUnit.toFixed(2)} | Estoque: `)
+                );
+                const estoqueProduto = document.createElement('strong');
+                estoqueProduto.textContent = String(qtd);
+                if (qtd <= 0) estoqueProduto.className = 'estoque-zero';
+                linhaDetalhes.appendChild(estoqueProduto);
+                detalhes.append(nomeProduto, seloCategoria, linhaDetalhes);
+
+                const botaoVender = document.createElement('button');
+                botaoVender.type = 'button';
+                botaoVender.className = 'btn-vender';
+                botaoVender.textContent = 'Vender 1';
+                botaoVender.disabled = qtd <= 0;
+                botaoVender.addEventListener('click', () => vender(p.id));
+
+                item.append(detalhes, botaoVender);
+                listaDiv.appendChild(item);
+            });
+        }
+
         // Listar, Calcular Totais e Vender Produtos
         async function carregarProdutos() {
             const listaDiv = document.getElementById('lista-produtos');
             const spanCusto = document.getElementById('total-custo');
             const spanVenda = document.getElementById('total-venda');
-            
+
             listaDiv.innerHTML = "Carregando...";
             try {
                 const querySnapshot = await getDocs(collection(db, "produtos"));
-                listaDiv.innerHTML = "";
-                
+
                 let somaCustoTotal = 0;
                 let somaVendaTotal = 0;
-                let contadorValidos = 0;
+                produtosCarregados = [];
 
                 querySnapshot.forEach((documento) => {
                     const p = documento.data();
-                    const id = documento.id;
-                    
+
                     if (!p.nome) return; // Ignora itens vazios antigos
 
-                    contadorValidos++;
                     const custoUnit = Number(p.precoCusto || 0);
                     const vendaUnit = Number(p.precoVenda || 0);
                     const qtd = Number(p.quantidadeEstoque || 0);
@@ -177,41 +376,18 @@
                     somaCustoTotal += (custoUnit * qtd);
                     somaVendaTotal += (vendaUnit * qtd);
 
-                    const item = document.createElement('div');
-                    item.className = 'produto-item';
-
-                    const detalhes = document.createElement('div');
-                    const nomeProduto = document.createElement('strong');
-                    nomeProduto.textContent = String(p.nome);
-                    detalhes.append(
-                        nomeProduto,
-                        document.createTextNode(` (${String(p.categoria || 'Geral')})`),
-                        document.createElement('br'),
-                        document.createTextNode(`Preço: R$ ${vendaUnit.toFixed(2)} | Estoque: `)
-                    );
-                    const estoqueProduto = document.createElement('strong');
-                    estoqueProduto.textContent = String(qtd);
-                    detalhes.appendChild(estoqueProduto);
-
-                    const botaoVender = document.createElement('button');
-                    botaoVender.type = 'button';
-                    botaoVender.textContent = 'Vender 1';
-                    botaoVender.style.width = 'auto';
-                    botaoVender.style.padding = '5px 10px';
-                    botaoVender.disabled = qtd <= 0;
-                    botaoVender.addEventListener('click', () => vender(id));
-
-                    item.append(detalhes, botaoVender);
-                    listaDiv.appendChild(item);
+                    produtosCarregados.push({ id: documento.id, ...p });
                 });
 
-                if (contadorValidos === 0) {
-                    listaDiv.innerHTML = "Nenhum produto cadastrado ainda.";
-                }
+                produtosCarregados.sort((a, b) =>
+                    String(a.nome).localeCompare(String(b.nome), 'pt-BR'));
 
-                // Atualiza os totais na tela
+                // Atualiza os totais na tela (sempre do estoque inteiro, sem filtro)
                 spanCusto.innerText = `R$ ${somaCustoTotal.toFixed(2)}`;
                 spanVenda.innerText = `R$ ${somaVendaTotal.toFixed(2)}`;
+
+                atualizarCategorias();
+                renderizarProdutos();
 
             } catch (e) {
                 listaDiv.innerHTML = "Erro ao carregar o estoque.";
