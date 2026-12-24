@@ -85,6 +85,12 @@
         .btn-saida:hover:not(:disabled) { background: #9a630c; }
         .btn-historico { background: #5d6d7e; }
         .btn-historico:hover:not(:disabled) { background: #4d5b6a; }
+        .btn-editar { background: #1a66cc; }
+        .btn-editar:hover:not(:disabled) { background: #1557ad; }
+        .btn-excluir { background: #c0392b; }
+        .btn-excluir:hover:not(:disabled) { background: #a93226; }
+        #btn-cancelar-edicao { background: #5d6d7e; }
+        #btn-cancelar-edicao:hover { background: #4d5b6a; }
         .historico-produto {
             width: 100%; margin-top: 10px; padding: 10px 12px;
             background: #fff; border: 1px solid #dbe7f6; border-radius: 9px;
@@ -151,7 +157,7 @@
             </div>
 
             <div class="card">
-                <h3>➕ Cadastrar Novo Produto</h3>
+                <h3 id="titulo-form-produto">➕ Cadastrar Novo Produto</h3>
                 <label for="prod-nome">Nome do produto</label>
                 <input type="text" id="prod-nome" placeholder="Nome do Produto (ex: Cimento, Tijolo)">
                 <label for="prod-cat">Categoria</label>
@@ -165,6 +171,7 @@
                 <label for="prod-minimo">Estoque mínimo (alerta quando chegar nesse valor)</label>
                 <input type="number" id="prod-minimo" placeholder="Estoque mínimo (se deixar vazio, vale 5)" min="0">
                 <button id="btn-cadastrar">Salvar Produto</button>
+                <button id="btn-cancelar-edicao" type="button" class="hidden">Cancelar edição</button>
             </div>
 
             <div class="card">
@@ -193,7 +200,7 @@
     <script type="module">
         import { initializeApp } from "https://www.gstatic.com/firebasejs/9.22.0/firebase-app.js";
         import { getAuth, signInWithEmailAndPassword, sendPasswordResetEmail, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/9.22.0/firebase-auth.js";
-        import { getFirestore, collection, addDoc, getDocs, doc, runTransaction } from "https://www.gstatic.com/firebasejs/9.22.0/firebase-firestore.js";
+        import { getFirestore, collection, addDoc, getDocs, doc, runTransaction, updateDoc, deleteDoc } from "https://www.gstatic.com/firebasejs/9.22.0/firebase-firestore.js";
         import { firebaseConfig } from "./config.js";
 
         const app = initializeApp(firebaseConfig);
@@ -206,6 +213,9 @@
         // Produtos já carregados do Firestore; busca e filtro trabalham sobre esta lista,
         // sem novas consultas a cada tecla digitada.
         let produtosCarregados = [];
+
+        // Quando não é null, o formulário está editando este produto (id do documento).
+        let produtoEmEdicaoId = null;
 
         // Produtos antigos não têm estoque mínimo gravado; para eles vale este padrão.
         const ESTOQUE_MINIMO_PADRAO = 5;
@@ -262,7 +272,53 @@
             await signOut(auth);
         });
 
-        // Cadastrar Produto
+        // Limpa o formulário de produto e volta ao modo cadastro.
+        function limparFormularioProduto() {
+            document.getElementById('prod-nome').value = '';
+            document.getElementById('prod-cat').value = '';
+            document.getElementById('prod-custo').value = '';
+            document.getElementById('prod-venda').value = '';
+            document.getElementById('prod-qtd').value = '';
+            document.getElementById('prod-minimo').value = '';
+        }
+        function sairModoEdicao() {
+            produtoEmEdicaoId = null;
+            document.getElementById('titulo-form-produto').textContent = '➕ Cadastrar Novo Produto';
+            document.getElementById('btn-cadastrar').textContent = 'Salvar Produto';
+            document.getElementById('btn-cancelar-edicao').classList.add('hidden');
+            limparFormularioProduto();
+        }
+        // Preenche o formulário com os dados atuais para editar o produto.
+        function iniciarEdicao(p) {
+            produtoEmEdicaoId = p.id;
+            document.getElementById('prod-nome').value = p.nome || '';
+            document.getElementById('prod-cat').value = p.categoria || '';
+            document.getElementById('prod-custo').value = Number(p.precoCusto || 0);
+            document.getElementById('prod-venda').value = Number(p.precoVenda || 0);
+            document.getElementById('prod-qtd').value = Number(p.quantidadeEstoque || 0);
+            document.getElementById('prod-minimo').value = estoqueMinimoDe(p);
+            document.getElementById('titulo-form-produto').textContent = '✏️ Editar Produto';
+            document.getElementById('btn-cadastrar').textContent = 'Salvar alterações';
+            document.getElementById('btn-cancelar-edicao').classList.remove('hidden');
+            document.getElementById('titulo-form-produto').scrollIntoView({ behavior: 'smooth' });
+            document.getElementById('prod-nome').focus();
+        }
+        document.getElementById('btn-cancelar-edicao').addEventListener('click', sairModoEdicao);
+
+        // Exclui o produto depois de confirmar; se ele estava em edição, cancela a edição.
+        async function excluirProduto(p) {
+            if (!confirm(`Excluir o produto "${p.nome}"? Essa ação não tem volta.`)) return;
+            try {
+                await deleteDoc(doc(db, "produtos", p.id));
+                if (produtoEmEdicaoId === p.id) sairModoEdicao();
+                alert("Produto excluído.");
+                carregarProdutos();
+            } catch (e) {
+                alert("Erro ao excluir: " + e.message);
+            }
+        }
+
+        // Cadastrar Produto (ou salvar alterações, se estiver em modo edição)
         document.getElementById('btn-cadastrar').addEventListener('click', async () => {
             const nome = document.getElementById('prod-nome').value;
             const categoria = document.getElementById('prod-cat').value;
@@ -278,30 +334,46 @@
             }
 
             try {
-                await addDoc(collection(db, "produtos"), {
-                    nome, categoria,
-                    precoCusto: Number(custo || 0),
-                    precoVenda: Number(venda),
-                    quantidadeEstoque: Number(qtd),
-                    estoqueMinimo,
-                    historico: [{
-                        tipo: 'entrada',
-                        quantidade: Number(qtd),
-                        data: new Date().toISOString(),
-                        observacao: 'Cadastro inicial'
-                    }],
-                    atualizadoEm: new Date()
-                });
-                alert("Produto cadastrado com sucesso!");
-                document.getElementById('prod-nome').value = '';
-                document.getElementById('prod-cat').value = '';
-                document.getElementById('prod-custo').value = '';
-                document.getElementById('prod-venda').value = '';
-                document.getElementById('prod-qtd').value = '';
-                document.getElementById('prod-minimo').value = '';
+                if (produtoEmEdicaoId) {
+                    const atual = produtosCarregados.find((item) => item.id === produtoEmEdicaoId);
+                    const historicoAtual = atual && Array.isArray(atual.historico) ? atual.historico : [];
+                    await updateDoc(doc(db, "produtos", produtoEmEdicaoId), {
+                        nome, categoria,
+                        precoCusto: Number(custo || 0),
+                        precoVenda: Number(venda),
+                        quantidadeEstoque: Number(qtd),
+                        estoqueMinimo,
+                        historico: [...historicoAtual, {
+                            tipo: 'edicao',
+                            quantidade: Number(qtd),
+                            data: new Date().toISOString(),
+                            observacao: 'Dados do produto editados'
+                        }].slice(-20),
+                        atualizadoEm: new Date()
+                    });
+                    alert("Produto atualizado com sucesso!");
+                    sairModoEdicao();
+                } else {
+                    await addDoc(collection(db, "produtos"), {
+                        nome, categoria,
+                        precoCusto: Number(custo || 0),
+                        precoVenda: Number(venda),
+                        quantidadeEstoque: Number(qtd),
+                        estoqueMinimo,
+                        historico: [{
+                            tipo: 'entrada',
+                            quantidade: Number(qtd),
+                            data: new Date().toISOString(),
+                            observacao: 'Cadastro inicial'
+                        }],
+                        atualizadoEm: new Date()
+                    });
+                    alert("Produto cadastrado com sucesso!");
+                    limparFormularioProduto();
+                }
                 carregarProdutos();
             } catch (e) {
-                alert("Erro ao cadastrar: " + e.message);
+                alert("Erro ao salvar: " + e.message);
             }
         });
 
@@ -511,7 +583,19 @@
                     caixaHistorico.classList.toggle('hidden', !abrir);
                 });
 
-                acoes.append(botaoEntrada, botaoSaida, botaoVender, botaoHistorico);
+                const botaoEditar = document.createElement('button');
+                botaoEditar.type = 'button';
+                botaoEditar.className = 'btn-editar';
+                botaoEditar.textContent = '✏️ Editar';
+                botaoEditar.addEventListener('click', () => iniciarEdicao(p));
+
+                const botaoExcluir = document.createElement('button');
+                botaoExcluir.type = 'button';
+                botaoExcluir.className = 'btn-excluir';
+                botaoExcluir.textContent = '🗑️ Excluir';
+                botaoExcluir.addEventListener('click', () => excluirProduto(p));
+
+                acoes.append(botaoEntrada, botaoSaida, botaoVender, botaoHistorico, botaoEditar, botaoExcluir);
                 item.append(detalhes, acoes, caixaHistorico);
                 listaDiv.appendChild(item);
             });
@@ -578,7 +662,8 @@
             [...historico].reverse().slice(0, 10).forEach((mov) => {
                 const li = document.createElement('li');
                 const rotulo = mov.tipo === 'entrada' ? '⬆ Entrada'
-                    : mov.tipo === 'venda' ? '🛒 Venda' : '⬇ Saída';
+                    : mov.tipo === 'venda' ? '🛒 Venda'
+                    : mov.tipo === 'edicao' ? '✏️ Edição' : '⬇ Saída';
                 const quando = mov.data
                     ? new Date(mov.data).toLocaleString('pt-BR')
                     : 'data não registrada';
