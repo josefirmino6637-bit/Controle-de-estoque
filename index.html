@@ -98,6 +98,24 @@
         }
         .historico-produto ul { margin: 6px 0 0; padding-left: 18px; }
         .historico-produto li { margin: 3px 0; }
+        .resumo-lucro { grid-column: 1 / -1; }
+        .lucro-positivo { color: #1e8449; font-weight: 700; }
+        .lucro-negativo { color: #c0392b; font-weight: 700; }
+        .grafico-linha { margin-bottom: 12px; }
+        .grafico-rotulo {
+            display: flex; justify-content: space-between; gap: 10px;
+            font-size: 14px; margin-bottom: 4px;
+        }
+        .grafico-rotulo .grafico-categoria { font-weight: 700; color: #0b3d91; }
+        .grafico-rotulo .grafico-valor { color: #40566b; white-space: nowrap; }
+        .grafico-trilha {
+            background: #e8f1fc; border-radius: 999px; height: 16px; overflow: hidden;
+        }
+        .grafico-barra {
+            background: linear-gradient(90deg, #1a66cc, #0b3d91);
+            height: 100%; border-radius: 999px; min-width: 3px;
+            transition: width .3s;
+        }
         .vazio {
             text-align: center; color: #40566b; padding: 26px 10px;
             border: 1.5px dashed #bcd4f2; border-radius: 11px; background: #f7faff;
@@ -147,6 +165,10 @@
                         <div class="rotulo">Valor Total de Venda</div>
                         <div class="valor" id="total-venda">R$ 0,00</div>
                     </div>
+                    <div class="resumo-box resumo-lucro">
+                        <div class="rotulo">Lucro Potencial (venda − custo)</div>
+                        <div class="valor" id="total-lucro">R$ 0,00</div>
+                    </div>
                 </div>
                 <button id="btn-exportar-csv" type="button">📥 Exportar planilha (CSV)</button>
             </div>
@@ -154,6 +176,11 @@
             <div class="card card-alerta hidden" id="card-comprar-de-novo">
                 <h3>⚠️ Comprar de novo — estoque baixo</h3>
                 <ul id="lista-comprar-de-novo"></ul>
+            </div>
+
+            <div class="card">
+                <h3>📊 Valor por categoria</h3>
+                <div id="grafico-categorias"></div>
             </div>
 
             <div class="card">
@@ -227,6 +254,74 @@
         }
         function estaBaixo(p) {
             return Number(p.quantidadeEstoque || 0) <= estoqueMinimoDe(p);
+        }
+
+        function formatarReais(valor) {
+            return Number(valor || 0).toLocaleString('pt-BR', {
+                style: 'currency', currency: 'BRL'
+            });
+        }
+
+        // Margem de lucro unitária: venda - custo, e o percentual sobre o custo.
+        // Custo zero (não informado) não divide por zero: percentual volta null.
+        function margemLucro(p) {
+            const custo = Number(p.precoCusto || 0);
+            const venda = Number(p.precoVenda || 0);
+            const lucro = venda - custo;
+            const percentual = custo > 0 ? (lucro / custo) * 100 : null;
+            return { lucro, percentual };
+        }
+
+        // Agrupa o valor total em estoque (quantidade × venda) por categoria,
+        // do maior para o menor, para o gráfico de barras.
+        function agruparValorPorCategoria(produtos) {
+            const porCategoria = new Map();
+            produtos.forEach((p) => {
+                const categoria = String(p.categoria || 'Geral');
+                const valor = Number(p.quantidadeEstoque || 0) * Number(p.precoVenda || 0);
+                porCategoria.set(categoria, (porCategoria.get(categoria) || 0) + valor);
+            });
+            return [...porCategoria.entries()]
+                .map(([categoria, valor]) => ({ categoria, valor }))
+                .sort((a, b) => b.valor - a.valor);
+        }
+
+        // Gráfico de barras em HTML/CSS puro, barra proporcional ao maior valor.
+        function renderizarGraficoCategorias() {
+            const caixa = document.getElementById('grafico-categorias');
+            caixa.innerHTML = '';
+            if (produtosCarregados.length === 0) {
+                caixa.innerHTML = '<div class="vazio"><span class="icone">📊</span>Nenhum produto cadastrado ainda.<br>O gráfico aparece quando houver produtos no estoque.</div>';
+                return;
+            }
+            const grupos = agruparValorPorCategoria(produtosCarregados);
+            const maiorValor = Math.max(...grupos.map((g) => g.valor), 0);
+            grupos.forEach((grupo) => {
+                const linha = document.createElement('div');
+                linha.className = 'grafico-linha';
+
+                const rotulo = document.createElement('div');
+                rotulo.className = 'grafico-rotulo';
+                const nomeCategoria = document.createElement('span');
+                nomeCategoria.className = 'grafico-categoria';
+                nomeCategoria.textContent = grupo.categoria;
+                const valorCategoria = document.createElement('span');
+                valorCategoria.className = 'grafico-valor';
+                valorCategoria.textContent = formatarReais(grupo.valor);
+                rotulo.append(nomeCategoria, valorCategoria);
+
+                const trilha = document.createElement('div');
+                trilha.className = 'grafico-trilha';
+                const barra = document.createElement('div');
+                barra.className = 'grafico-barra';
+                barra.style.width = (maiorValor > 0
+                    ? Math.max((grupo.valor / maiorValor) * 100, grupo.valor > 0 ? 2 : 0)
+                    : 0) + '%';
+                trilha.appendChild(barra);
+
+                linha.append(rotulo, trilha);
+                caixa.appendChild(linha);
+            });
         }
 
         // Controle de Sessão
@@ -487,6 +582,7 @@
         // Desenha a lista aplicando busca + filtro de categoria.
         function renderizarProdutos() {
             renderizarAlertaEstoqueBaixo();
+            renderizarGraficoCategorias();
             const listaDiv = document.getElementById('lista-produtos');
             const contador = document.getElementById('contador-produtos');
             const termo = normalizar(document.getElementById('busca-produto').value);
@@ -548,6 +644,19 @@
                 );
                 detalhes.appendChild(linhaDetalhes);
 
+                const margem = margemLucro(p);
+                const linhaLucro = document.createElement('div');
+                linhaLucro.className = 'detalhes';
+                linhaLucro.appendChild(document.createTextNode('Lucro/un.: '));
+                const valorLucro = document.createElement('span');
+                valorLucro.className = margem.lucro < 0 ? 'lucro-negativo' : 'lucro-positivo';
+                valorLucro.textContent = formatarReais(margem.lucro)
+                    + (margem.percentual !== null
+                        ? ` (${margem.percentual >= 0 ? '+' : ''}${margem.percentual.toFixed(1).replace('.', ',')}%)`
+                        : ' (custo não informado)');
+                linhaLucro.appendChild(valorLucro);
+                detalhes.appendChild(linhaLucro);
+
                 const acoes = document.createElement('div');
                 acoes.className = 'acoes-produto';
 
@@ -606,6 +715,7 @@
             const listaDiv = document.getElementById('lista-produtos');
             const spanCusto = document.getElementById('total-custo');
             const spanVenda = document.getElementById('total-venda');
+            const spanLucro = document.getElementById('total-lucro');
 
             listaDiv.innerHTML = "Carregando...";
             try {
@@ -636,6 +746,9 @@
                 // Atualiza os totais na tela (sempre do estoque inteiro, sem filtro)
                 spanCusto.innerText = `R$ ${somaCustoTotal.toFixed(2)}`;
                 spanVenda.innerText = `R$ ${somaVendaTotal.toFixed(2)}`;
+                const lucroPotencial = somaVendaTotal - somaCustoTotal;
+                spanLucro.innerText = formatarReais(lucroPotencial);
+                spanLucro.className = 'valor ' + (lucroPotencial < 0 ? 'lucro-negativo' : 'lucro-positivo');
 
                 atualizarCategorias();
                 renderizarProdutos();
