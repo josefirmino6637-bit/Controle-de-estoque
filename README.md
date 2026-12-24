@@ -1,5 +1,7 @@
 # Controle de estoque
 
+![Tela do projeto](docs/screenshot.svg)
+
 Sistema web de cadastro e controle de estoque, de José Idelfonso Xavier Firmino — motorista de ônibus em transição para tecnologia. Permite cadastrar produtos, acompanhar quantidades e registrar saídas por venda, com os dados guardados no Cloud Firestore.
 
 ## Demonstração
