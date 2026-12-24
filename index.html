@@ -142,6 +142,7 @@
                         <div class="valor" id="total-venda">R$ 0,00</div>
                     </div>
                 </div>
+                <button id="btn-exportar-csv" type="button">📥 Exportar planilha (CSV)</button>
             </div>
 
             <div class="card card-alerta hidden" id="card-comprar-de-novo">
@@ -307,6 +308,59 @@
         // Busca e filtro: reagem na hora, só sobre a lista já carregada.
         document.getElementById('busca-produto').addEventListener('input', renderizarProdutos);
         document.getElementById('filtro-categoria').addEventListener('change', renderizarProdutos);
+
+        // Exporta TODOS os produtos (não só os filtrados) para CSV amigável ao
+        // Excel brasileiro: separador ";", decimais com vírgula e BOM UTF-8
+        // para os acentos abrirem certos. Usa a lista já carregada, sem nova consulta.
+        function celulaCsv(valor) {
+            const texto = String(valor ?? '');
+            return /[";\n\r]/.test(texto) ? '"' + texto.replace(/"/g, '""') + '"' : texto;
+        }
+        function numeroCsv(valor) {
+            return Number(valor || 0).toFixed(2).replace('.', ',');
+        }
+        function gerarCsvEstoque(produtos) {
+            const linhas = ['Produto;Categoria;Quantidade;Estoque mínimo;Preço de custo;Preço de venda;Valor total em estoque'];
+            let total = 0;
+            const ordenados = [...produtos].sort((a, b) =>
+                String(a.nome || '').localeCompare(String(b.nome || ''), 'pt-BR'));
+            ordenados.forEach((p) => {
+                const qtd = Number(p.quantidadeEstoque || 0);
+                const valorTotal = qtd * Number(p.precoVenda || 0);
+                total += valorTotal;
+                linhas.push([
+                    celulaCsv(p.nome),
+                    celulaCsv(p.categoria || 'Geral'),
+                    String(qtd).replace('.', ','),
+                    String(estoqueMinimoDe(p)).replace('.', ','),
+                    numeroCsv(p.precoCusto),
+                    numeroCsv(p.precoVenda),
+                    numeroCsv(valorTotal)
+                ].join(';'));
+            });
+            linhas.push('TOTAL;;;;;;' + numeroCsv(total));
+            return '\uFEFF' + linhas.join('\r\n') + '\r\n';
+        }
+        document.getElementById('btn-exportar-csv').addEventListener('click', () => {
+            if (produtosCarregados.length === 0) {
+                alert('Nenhum produto cadastrado para exportar.');
+                return;
+            }
+            const csv = gerarCsvEstoque(produtosCarregados);
+            const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
+            const url = URL.createObjectURL(blob);
+            const hoje = new Date();
+            const dataArquivo = hoje.getFullYear() + '-'
+                + String(hoje.getMonth() + 1).padStart(2, '0') + '-'
+                + String(hoje.getDate()).padStart(2, '0');
+            const link = document.createElement('a');
+            link.href = url;
+            link.download = 'estoque-' + dataArquivo + '.csv';
+            document.body.appendChild(link);
+            link.click();
+            link.remove();
+            URL.revokeObjectURL(url);
+        });
 
         // Remove acentos e baixa a caixa para a busca achar "cimento" e "Cimento".
         function normalizar(texto) {
