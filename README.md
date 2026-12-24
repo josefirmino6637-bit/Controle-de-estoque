@@ -2,6 +2,10 @@
 
 Sistema web de cadastro e controle de estoque, de José Idelfonso Xavier Firmino — motorista de ônibus em transição para tecnologia. Permite cadastrar produtos, acompanhar quantidades e registrar saídas por venda, com os dados guardados no Cloud Firestore.
 
+## Demonstração
+
+**[Abrir a demonstração](https://josefirmino6637-bit.github.io/Controle-de-estoque/)** — publicada via GitHub Pages. A tela inicial pede login de operador (Firebase Authentication); as credenciais de acesso não são públicas.
+
 ## Tecnologias
 
 HTML5 · CSS3 · JavaScript (módulos) · Firebase Authentication · Cloud Firestore
